@@ -41,6 +41,24 @@ SCREENING_EASTMONEY_JITTER_SEC=0.3
 
 路径、缓存、超时和限流项只影响选股链路。`SCREENING_SNAPSHOT_CACHE_TTL_SEC` 默认 300 秒，设为 `0` 可关闭新鲜快照复用。`SCREENING_HOTSPOT_CALL_TIMEOUT_SEC` 的正数值是默认热点 provider 单次板块、成分股或直接详情 fallback 调用的总预算，后续 fallback 和并行成分股源共用同一截止时间，并把剩余时间传入可终止的 AkShare 子进程与 HTTP socket；设为 `0/off/disabled` 只关闭这层总预算，各真实数据源仍保留自身硬超时。`SCREENING_HOTSPOT_SEARCH_TIMEOUT_SEC` 是用户主动新闻搜索的端到端截止时间，缓存 owner 等待、重新竞争和 provider 子进程共享同一个绝对 deadline；`0/off/disabled` 会回退到安全默认值 12 秒，而不是无限等待。完整示例以 `.env.example` 为准。
 
+## 台股每周研究名单（命令行）
+
+```bash
+python scripts/tw_weekly_screen.py --state-dir data/tw_weekly
+```
+
+在周末执行，每周使用同一个 `--state-dir`。该命令独立于上述选股 API 与 Web 页面，`supported_markets` 仍只有 `cn`、`us`；不需要密钥，也不读取 `SCREENING_*` 配置。
+
+- **用途：** 仅供研究和模拟跟踪。这套规则在 2014–2026 年的回测中未通过预设标准，不能作为下单依据。
+- **实现：** `src/services/tw_weekly_screening.py`。规则是逐项通过或不通过，与按因子评分排序的 `pipeline.screen` 不同，因此不走该流程。
+- **名单条件：** 最新单月与累计营收年增都不低于 15%；20 日均成交额不低于 2,000 万新台币；多头排列；距 60 日高点 8% 以内；波动收敛；月线乖离不超过 15%；排除处置股。
+- **标注条件：** 三大法人（外资加投信）、营业现金流与 400 张以上大户持股变化只标注“符合、不符合、未验证”。大户条件需要累积约四周快照；取不到数据时一律标为“未验证”，不会当作通过。
+- **未实现：** 转机股路径。金融业的营业现金流含义不同，需人工判断。
+- **输出：** `report.md`、`paper.json`、`lists/<日期>.json`、`holders/<日期>.json`。同一周的名单只写入一次，重跑不会改写；模拟成交每次都从行情重新计算。
+- **失败处理：** 营收、基准行情失败，或超过 5% 的个股行情失败时，命令直接报错且不产生名单。
+
+数据来源：[证交所 OpenAPI](https://openapi.twse.com.tw/)、[柜买中心 OpenAPI](https://www.tpex.org.tw/openapi/)、[集保结算所](https://opendata.tdcc.com.tw/)、Yahoo Finance 与 [FinMind](https://finmindtrade.com/)。FinMind 免费方案有请求上限，且[公司使用属于商业用途](https://finmind.github.io/en/CommercialUse/)，使用前请确认授权。
+
 ## API 契约
 
 | 路径 | 方法 | 行为 |
